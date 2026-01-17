@@ -3,7 +3,7 @@ from rest_framework import serializers
 from django.utils.encoding import force_bytes, smart_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.contrib.auth.tokens import default_token_generator
-from account.utils import Util
+from account.utils import send_password_reset_email
 import re
 
 class UserSerializer(serializers.ModelSerializer):
@@ -15,7 +15,6 @@ class UserSerializer(serializers.ModelSerializer):
             'password': {'write_only': True},
         }
     def validate_email(self, value):
-        # Additional email validation
         if user.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError("Email already registered")
         return value.lower()
@@ -40,8 +39,8 @@ class UserSerializer(serializers.ModelSerializer):
     def validate_full_name(self, value):
         # Sanitize full name
         value = value.strip()
-        if len(value) < 2:
-            raise serializers.ValidationError("Full name must be at least 2 characters")
+        if len(value) < 3:
+            raise serializers.ValidationError("Full name must be at least 3 characters")
         return value
     
     def create(self, validated_data):
@@ -49,6 +48,8 @@ class UserSerializer(serializers.ModelSerializer):
 
 class loginserializer(serializers.ModelSerializer):
     email=serializers.EmailField(max_length=255)
+    password = serializers.CharField(write_only=True)
+
     class Meta:
         model=user
         fields=['email','password']
@@ -58,29 +59,51 @@ class welcomeSerializer(serializers.ModelSerializer):
         model=user
         fields=['id', 'email', 'full_name']
 
-class changepasswordserializer(serializers.Serializer):
-    password=serializers.CharField(max_length=255, style={'input_type': 'password'}, write_only=True)
-    password2=serializers.CharField(max_length=255, style={'input_type': 'password'}, write_only=True)
-    class Meta:
-        fields=['password', 'password2']
-    
-    def validate(self, attrs, ):
-        password=attrs.get('password')
-        password2=attrs.get('password2')
-        if password !=password2:
-            raise serializers.ValidationError("Password and Confirm Password doesn't match")
-        if (password) < 8:
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(
+        max_length=255, style={'input_type': 'password'}, write_only=True
+    )
+    new_password = serializers.CharField(
+        max_length=255, style={'input_type': 'password'}, write_only=True
+    )
+    confirm_password = serializers.CharField(
+        max_length=255, style={'input_type': 'password'}, write_only=True
+    )
+
+    def validate(self, attrs):
+        old_password = attrs.get('old_password')
+        new_password = attrs.get('new_password')
+        confirm_password = attrs.get('confirm_password')
+
+        user = self.context.get('user')
+
+        # Check old password
+        if not user.check_password(old_password):
+            raise serializers.ValidationError("Old password is incorrect")
+
+        # Check new password match
+        if new_password != confirm_password:
+            raise serializers.ValidationError("New password and confirm password do not match")
+
+        # Password strength checks
+        if len(new_password) < 8:
             raise serializers.ValidationError("Password must be at least 8 characters")
-        if not re.search(r'[A-Z]',password ):
+        if not re.search(r'[A-Z]', new_password):
             raise serializers.ValidationError("Password must contain at least one uppercase letter")
-        if not re.search(r'[a-z]',password ):
+        if not re.search(r'[a-z]', new_password):
             raise serializers.ValidationError("Password must contain at least one lowercase letter")
-        if not re.search(r'\d',password ):
+        if not re.search(r'\d', new_password):
             raise serializers.ValidationError("Password must contain at least one digit")
-        user=self.context.get('user')
-        user.set_password(password) 
+
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context.get('user')
+        new_password = self.validated_data['new_password']
+        user.set_password(new_password)
         user.save()
-        return attrs 
+        return user
+
     
 class linkserializer(serializers.Serializer):
     email=serializers.EmailField(max_length=255)
@@ -92,13 +115,10 @@ class linkserializer(serializers.Serializer):
         if user.objects.filter(email=email).exists():
             User=user.objects.get(email=email)
             uid=urlsafe_base64_encode(force_bytes(User.id))
-            print("uid",uid)
             token=default_token_generator.make_token(User)
-            print("token", token)
             link="http://localhost:8000/api/user/reset/"+uid+"/"+token
-            print("password reset link", link)
             #send email
-            Util.send_email(
+            send_password_reset_email.send_email(
             data={
                 'email_subject':"reset your password",
                 'email_body':"hi, click on the link to reset your password "+link,
