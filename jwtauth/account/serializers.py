@@ -116,16 +116,11 @@ class linkserializer(serializers.Serializer):
             User=user.objects.get(email=email)
             uid=urlsafe_base64_encode(force_bytes(User.id))
             token=default_token_generator.make_token(User)
-            link="http://localhost:8000/api/user/reset/"+uid+"/"+token
-            #send email
-            send_password_reset_email.send_email(
-            data={
-                'email_subject':"reset your password",
-                'email_body':"hi, click on the link to reset your password "+link,
-                'to_email':User.email
-            })
-
-
+                # send a frontend URL so the user lands on the React reset page
+            link = f"http://localhost:5173/reset/{uid}/{token}/"
+            # send email using utility function defined in account.utils
+            # utils.send_password_reset_email(recipient_email, reset_url)
+            send_password_reset_email(User.email, link)
             return attrs
         raise serializers.ValidationError("you are not a registered user")    
 

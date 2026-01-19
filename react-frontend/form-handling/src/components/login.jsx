@@ -103,7 +103,8 @@ export default function Login() {
                                     {isSubmitting ? "Submitting..." : "Login"}
                                 </button>
 
-                                <p className="mt-3">If you don't have an account, please <Link to="/register">Signup here</Link></p>
+                                <p className="mt-3 ">If you don't have an account, please <Link className="text-success"to="/register">Signup here</Link></p>
+                                <p className="mt-3 text-danger">Forget your password ? <Link to="/resetpassword">Click here</Link></p>
                             </form>
                         </div>
                     </div>

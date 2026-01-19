@@ -8,6 +8,7 @@ urlpatterns = [
     path("logout/", logoutview.as_view(), name="logout"),
     path("change_password/", changepasswordview.as_view(), name="changepassword"),
     path("reset/", passwordchangelink.as_view(), name='password_reset'),
+    # support legacy reset links that pointed to backend; redirect to frontend reset page
     path('pass_reset/<uid>/<token>/', resetpasswordview.as_view(), name='password_reset_confirm'),
     path('activate/<uidb64>/<token>/', ActivateAccountView.as_view(), name='activate'),
 ]

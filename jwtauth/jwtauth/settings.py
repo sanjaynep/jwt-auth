@@ -31,7 +31,10 @@ SECRET_KEY = 'django-insecure-k=3s0tjigeivmi9z89=4@m_sql$@clbdm*_mo^_quavg@-)7xg
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    'localhost',
+    '127.0.0.1',
+]
 
 
 # Application definition
@@ -62,10 +65,14 @@ MIDDLEWARE = [
 ]
 
 CORS_ALLOWED_ORIGINS = [
-    
-    "http://localhost:5173"
-    ]
-   
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+# Allow cookies/credentials if frontend sends them (set to True if using auth cookies)
+CORS_ALLOW_CREDENTIALS = True
 
 ROOT_URLCONF = 'jwtauth.urls'
 

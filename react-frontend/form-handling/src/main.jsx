@@ -12,6 +12,8 @@ import ActivateAccount from './components/activatehtml.jsx'
 import DAshboard from './components/profile.jsx';
 import ProtectedRoute from "./protectedroute.jsx";
 import Changepassword from './components/change_password.jsx';
+import Emailbox from './components/email_form.jsx';
+import New_password from './components/new_password.jsx';
 
 
 
@@ -47,6 +49,14 @@ const router = createBrowserRouter([
         <Changepassword />
       </ProtectedRoute>
     ),
+  },
+  {
+    path: "/reset/:uid/:token",
+    element: <New_password />,
+  },
+  {
+    path: "/resetpassword",
+    element: <Emailbox/>,
   },
 
 ]);
