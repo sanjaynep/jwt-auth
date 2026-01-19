@@ -1,14 +1,21 @@
 from django.shortcuts import render
+from django.contrib import messages
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .serializers import UserSerializer, loginserializer,welcomeSerializer,changepasswordserializer,linkserializer, resetpasswordserializer
+from .serializers import UserSerializer, loginserializer,welcomeSerializer,ChangePasswordSerializer,linkserializer, resetpasswordserializer
 from django.contrib.auth import authenticate
 from .error import AccountErrorRenderer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
 from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.tokens import  RefreshToken
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.contrib.auth.tokens import default_token_generator
+from .models import user
+from .utils import send_activation_email
+
 
 def get_tokens_for_user(user):
     if not user.is_active:
@@ -26,10 +33,38 @@ class UserView(APIView):
     def post(self, request):
         serializer = UserSerializer(data=request.data)
         if serializer.is_valid(raise_exception=True):
-            user=serializer.save()
-            token=get_tokens_for_user(user)
-            return Response({'msg':'registration successful', 'token': token}, status=status.HTTP_201_CREATED)
+            new_user = serializer.save()
+            # User is inactive by default, send activation email
+            uid = urlsafe_base64_encode(force_bytes(new_user.pk))
+            token = default_token_generator.make_token(new_user)
+            # Build activation URL (frontend URL that will call the backend activate endpoint)
+            activation_url = f"http://localhost:5173/activate/{uid}/{token}/"
+            send_activation_email(new_user.email, activation_url)
+            return Response({'msg': 'Registration successful. Please check your email to activate your account.'}, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+class ActivateAccountView(APIView):
+    renderer_classes = [AccountErrorRenderer]
+    
+    def get(self, request, uidb64, token):
+        try:
+            uid = force_str(urlsafe_base64_decode(uidb64))
+            user_obj = user.objects.get(pk=uid)
+            
+            if user_obj.is_active:
+                return Response({'msg': 'Account is already activated'}, status=status.HTTP_400_BAD_REQUEST)
+
+            if default_token_generator.check_token(user_obj, token):
+                user_obj.is_active = True
+                user_obj.save()
+                return Response({'msg': 'Account activated successfully! You can now login.'}, status=status.HTTP_200_OK)
+            else:
+                return Response({'msg': 'Activation link is invalid or has expired.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        except (TypeError, ValueError, OverflowError, user.DoesNotExist):
+            return Response({'msg': 'Activation link is invalid or has expired.'}, status=status.HTTP_400_BAD_REQUEST)
+
+
 
 # Create your views here.
 class loginview(APIView):
@@ -54,7 +89,7 @@ class welcomeview(APIView):
     def get (self, request):
         serializer=welcomeSerializer(request.user)
         return Response(serializer.data, status=status.HTTP_200_OK)
-    
+     
 class logoutview(APIView):
     renderer_classes = [AccountErrorRenderer]
     permission_classes = [IsAuthenticated]
@@ -73,8 +108,9 @@ class changepasswordview(APIView):
     renderer_classes = [AccountErrorRenderer]
     permission_classes = [IsAuthenticated]
     def post(self, request):
-        serializer=changepasswordserializer(data=request.data, context={'user': request.user})
+        serializer = ChangePasswordSerializer(data=request.data, context={'user': request.user})
         if serializer.is_valid(raise_exception=True):
+            serializer.save()
             return Response({'msg':'password changed successfully'}, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
@@ -94,3 +130,5 @@ class resetpasswordview(APIView):
         if serializer.is_valid(raise_exception=True):
             return Response({'msg':'password reset successful'}, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
